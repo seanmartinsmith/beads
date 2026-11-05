@@ -203,26 +203,6 @@ func TestInitCommandRejectsOptionSyncRemoteBeforeWrites(t *testing.T) {
 	}
 }
 
-// setInitFlag sets a flag on the shared initCmd and restores it afterwards —
-// cobra commands are package-level singletons, so a leaked flag would bleed
-// into every later test in this package.
-func setInitFlag(t *testing.T, name, value string) {
-	t.Helper()
-	flag := initCmd.Flags().Lookup(name)
-	if flag == nil {
-		t.Fatalf("init has no --%s flag", name)
-	}
-	orig := flag.Value.String()
-	origChanged := flag.Changed
-	if err := initCmd.Flags().Set(name, value); err != nil {
-		t.Fatalf("setting --%s=%s: %v", name, value, err)
-	}
-	t.Cleanup(func() {
-		_ = initCmd.Flags().Set(name, orig)
-		flag.Changed = origChanged
-	})
-}
-
 func TestBuildProxiedServerClientInfo(t *testing.T) {
 	t.Run("all empty returns nil", func(t *testing.T) {
 		info, err := buildProxiedServerClientInfo("", "", "", 0, 0, nil)

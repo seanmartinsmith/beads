@@ -41,12 +41,16 @@ func TestFindMailDelegateUsesYaml(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(projectDir, "config.yaml"), []byte(tt.project), 0600); err != nil {
 				t.Fatal(err)
 			}
-			if err := config.WithBeadsDir(projectDir, func() {
-				if got := findMailDelegate(); got != tt.want {
-					t.Errorf("delegate = %q, want %q", got, tt.want)
-				}
-			}); err != nil {
+			// Load config as the CLI does in this workspace. Upstream uses
+			// config.WithBeadsDir (#7804), which this base predates.
+			t.Setenv("BEADS_DIR", projectDir)
+			config.ResetForTesting()
+			t.Cleanup(config.ResetForTesting)
+			if err := config.Initialize(); err != nil {
 				t.Fatal(err)
+			}
+			if got := findMailDelegate(); got != tt.want {
+				t.Errorf("delegate = %q, want %q", got, tt.want)
 			}
 		})
 	}

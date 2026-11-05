@@ -427,18 +427,22 @@ func TestMailDelegateIgnoresStoreConfig(t *testing.T) {
 		rootCtx = oldCtx
 	}()
 
-	if err := config.WithBeadsDir(t.TempDir(), func() {
-		var got string
-		warning := captureStderr(t, func() {
-			got = findMailDelegate()
-		})
-		if got != "" {
-			t.Errorf("findMailDelegate() = %q, want DB value ignored", got)
-		}
-		if !strings.Contains(warning, "ignoring mail.delegate from workspace database") {
-			t.Errorf("warning = %q, want migration notice for DB mail.delegate", warning)
-		}
-	}); err != nil {
+	// Load config for an empty workspace. Upstream uses config.WithBeadsDir
+	// (#7804), which this base predates.
+	t.Setenv("BEADS_DIR", t.TempDir())
+	config.ResetForTesting()
+	t.Cleanup(config.ResetForTesting)
+	if err := config.Initialize(); err != nil {
 		t.Fatal(err)
+	}
+	var got string
+	warning := captureStderr(t, func() {
+		got = findMailDelegate()
+	})
+	if got != "" {
+		t.Errorf("findMailDelegate() = %q, want DB value ignored", got)
+	}
+	if !strings.Contains(warning, "ignoring mail.delegate from workspace database") {
+		t.Errorf("warning = %q, want migration notice for DB mail.delegate", warning)
 	}
 }
