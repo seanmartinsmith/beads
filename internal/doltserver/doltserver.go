@@ -2251,18 +2251,20 @@ func EnsureGlobalDatabase(host string, port int, user, password string) error {
 // best-effort recording, not a persistence step: with Dolt's default chunk
 // journal, SQL-committed changes are already durable on disk, so this flush
 // decides whether they also land in history before a stop or restart
-// (TestLifecycle_SharedServerSQLCommitSurvivesKill). Returns nil if there's
-// nothing to flush or if the server is not reachable (best-effort).
-func FlushWorkingSet(host string, port int) error {
+// (TestLifecycle_SharedServerSQLCommitSurvivesKill). It dials ep as the store
+// would (Endpoint.DialDSN): its user, its password (BEADS_DOLT_PASSWORD, else
+// the credentials-file entry for its host and port) and its transport, so a
+// server whose root has a password is flushed too (bd-8wuo). Returns nil if
+// there's nothing to flush or if the server is not reachable (best-effort).
+func FlushWorkingSet(ep Endpoint) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	dsn := doltutil.ServerDSN{
-		Host: host,
-		Port: port,
-		User: "root",
-	}.String()
-	db, err := sql.Open("mysql", dsn)
+	serverDSN, err := ep.DialDSN(ctx, "")
+	if err != nil {
+		return fmt.Errorf("flush: %w", err)
+	}
+	db, err := sql.Open("mysql", serverDSN.String())
 	if err != nil {
 		return fmt.Errorf("flush: failed to open connection: %w", err)
 	}
@@ -2445,8 +2447,11 @@ func stopLocked(beadsDir string) error {
 	// server, best-effort. With Dolt's default chunk journal, SQL-committed
 	// changes are already durable; this flush preserves them in history, it
 	// does not save them from loss.
+	// The server is the one this workspace runs locally, at the port in its
+	// port file; the rest of the identity is the store's.
 	cfg := DefaultConfig(beadsDir)
-	if flushErr := FlushWorkingSet(cfg.Host, state.Port); flushErr != nil {
+	ep := ResolveEndpoint(beadsDir, nil).WithHost(cfg.Host).AtPort(state.Port, PortSourcePortFile)
+	if flushErr := FlushWorkingSet(ep); flushErr != nil {
 		fmt.Fprintf(os.Stderr, "Warning: could not flush working set before stop: %v\n", flushErr)
 	}
 

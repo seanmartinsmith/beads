@@ -85,6 +85,7 @@ go_test(
         "socket_integration_test.go",
         "startowned_test.go",
         "startupwatch_test.go",
+        "stop_flush_password_integration_test.go",
         "sweep_darwin_test.go",
         "sweep_reap_unix_test.go",
         "sweep_suite_linux_test.go",
