@@ -710,6 +710,7 @@ go_test(
         "defer_embedded_test.go",
         "defer_per_id_failure_exit_test.go",
         "defer_proxied_integration_test.go",
+        "defer_until_datetime_embedded_test.go",
         "defer_until_hint_test.go",
         "defer_wake_embedded_test.go",
         "defer_wake_proxied_integration_test.go",
