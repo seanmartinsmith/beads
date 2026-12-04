@@ -739,8 +739,9 @@ func loadEnvironment() {
 	// and resolves BEADS_DIR, redirects, and worktree paths.
 	if beadsDir := beads.FindBeadsDir(); beadsDir != "" {
 		loadBeadsEnvFile(beadsDir)
-		// Non-fatal warning if .beads/ directory has overly permissive access.
-		config.CheckBeadsDirPermissions(beadsDir)
+		// Repair an overly permissive .beads/ (a git checkout leaves 0755),
+		// or warn when the repair is refused. Non-fatal.
+		config.RepairBeadsDirPermissions(beadsDir)
 	}
 }
 
@@ -955,7 +956,7 @@ func prepareSelectedCommandContext(beadsDir string, loadEnv bool) {
 	if err := config.Initialize(); err != nil {
 		fmt.Fprintf(os.Stderr, "Warning: failed to reinitialize config for selected beads dir: %v\n", err)
 	}
-	config.CheckBeadsDirPermissions(beadsDir)
+	config.RepairBeadsDirPermissions(beadsDir)
 	if err := loadServerModeFromBeadsDir(beadsDir); err != nil {
 		// Warn, don't fatal: the commands workspace admission exempts,
 		// such as bd version and help, still run. Admission

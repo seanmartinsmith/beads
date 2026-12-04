@@ -585,6 +585,7 @@ go_test(
         "batch_embedded_test.go",
         "batch_parity_test.go",
         "batch_test.go",
+        "beads_dir_perm_repair_embedded_test.go",
         "blocked_embedded_test.go",
         "blocked_flags_test.go",
         "blocked_proxied_integration_test.go",

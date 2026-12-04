@@ -23,6 +23,10 @@ func EnsureBeadsDir(path string) error {
 // permissions use ACLs rather than Unix permission bits.
 func CheckBeadsDirPermissions(path string) {}
 
+// RepairBeadsDirPermissions is a no-op on Windows where filesystem
+// permissions use ACLs rather than Unix permission bits.
+func RepairBeadsDirPermissions(path string) {}
+
 // FixBeadsDirPermissions is a no-op on Windows where filesystem
 // permissions use ACLs rather than Unix permission bits.
 func FixBeadsDirPermissions(path string) (bool, error) { return false, nil }
