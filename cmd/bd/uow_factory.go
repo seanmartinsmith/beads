@@ -577,6 +577,10 @@ func resolveServerModeUOWTopologyWithTransportResolver(ctx context.Context, bead
 	// TCP. Without this, serve fails to construct in a workspace where every CLI
 	// command succeeds.
 	socket := resolveTransport(conn.ServerSocket, conn.ServerHost, conn.ServerPort, serverModeSocketProbeTimeout)
+	// Strict-socket mode (bd-rcq9): no socket, no TCP fallback for serve.
+	if err := doltserver.CheckStrictSocket(socket); err != nil {
+		return sqlServerUOWTopology{}, err
+	}
 	switch {
 	case socket != "":
 		external.Socket = socket

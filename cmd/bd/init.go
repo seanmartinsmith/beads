@@ -2874,7 +2874,7 @@ Aborting.`, remedy.PrintedValue(location), prefix)
 				// are recorded there as rejected, with reasons.
 				existingProject := cfg.ProjectID != ""
 
-				result := checkDatabaseOnServer(doltserver.StrictTransport(doltserver.ConfiguredSocket(cfg)), host, port, user, password, dbName, cfg.GetDoltServerTLS())
+				result := checkDatabaseOnServer(doltserver.StrictTransport(doltserver.ConfiguredSocket(cfg, host, port)), host, port, user, password, dbName, cfg.GetDoltServerTLS())
 				if result.Reachable && !result.Exists && result.Err == nil {
 					// Server is up but DB doesn't exist.
 					if existingProject && !initAllowRecreateMissing {
@@ -3414,7 +3414,7 @@ func guardMissingServerDatabaseAt(beadsDir string, prefix string) error {
 		}
 	}
 
-	result := checkDatabaseOnServer(doltserver.StrictTransport(doltserver.ConfiguredSocket(cfg)), host, port, cfg.GetDoltServerUser(), cfg.GetDoltServerPassword(), dbName, cfg.GetDoltServerTLS())
+	result := checkDatabaseOnServer(doltserver.StrictTransport(doltserver.ConfiguredSocket(cfg, host, port)), host, port, cfg.GetDoltServerUser(), cfg.GetDoltServerPassword(), dbName, cfg.GetDoltServerTLS())
 	if result.Reachable && result.Exists && result.Err == nil {
 		// The database is there. Whatever happens next is the ordinary
 		// reinit path's business, not this guard's.

@@ -55,6 +55,11 @@ var CredentialEnvKeys = []string{
 // trust/config bd loads a server and its credentials from.
 var CredentialRedirectEnvKeys = []string{
 	"BEADS_DOLT_SERVER_HOST",
+	// BEADS_DOLT_SERVER_SOCKET_STRICT keeps the Dolt credential off TCP (fork,
+	// bd-rcq9). A .beads/.env value would be ignored by the bd that read it
+	// (config.PrivateGetenv) but inherited, unmarked, by every bd it starts,
+	// so a committed "=0" would put those back on the TCP fallback.
+	"BEADS_DOLT_SERVER_SOCKET_STRICT",
 	"BEADS_CREDENTIALS_FILE",
 	// BEADS_CENTRAL_CONFIG names a JSON file whose server fields (host, mode,
 	// user, TLS) bd merges as connection defaults; a .beads/.env that pointed

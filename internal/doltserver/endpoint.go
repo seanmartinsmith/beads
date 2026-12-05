@@ -60,6 +60,11 @@ type Endpoint struct {
 	// Mode is the server's ownership mode (ResolveServerMode).
 	Mode   ServerMode
 	Socket string
+	// explicitSocket says Socket is BEADS_DOLT_SERVER_SOCKET's or
+	// metadata.json's. Otherwise it is the shared server's own
+	// (SharedServerSocket), which belongs to one host:port, so WithHost and
+	// AtPort resolve it again for theirs.
+	explicitSocket bool
 	// User is the static user (BEADS_DOLT_SERVER_USER, metadata.json, root).
 	// When CredentialCommand is set the store presents that command's token
 	// instead (WithIdentity), unless the caller named a user (WithUser).
@@ -108,7 +113,7 @@ func endpointFor(beadsDir string, fileCfg *configfile.Config, dial *Config) Endp
 		PortSource:        dial.PortSource,
 		PortSharedServer:  dial.PortSharedServer,
 		Mode:              dial.Mode,
-		Socket:            ConfiguredSocket(fileCfg),
+		Socket:            fileCfg.GetDoltServerSocket(),
 		User:              fileCfg.GetDoltServerUser(),
 		TLS:               fileCfg.GetDoltServerTLS(),
 		Database:          fileCfg.GetDoltDatabase(),
@@ -116,7 +121,17 @@ func endpointFor(beadsDir string, fileCfg *configfile.Config, dial *Config) Endp
 		SharedServer:      IsSharedServerMode(),
 		AutoStartDisabled: IsAutoStartDisabled(),
 	}
-	return ep
+	ep.explicitSocket = ep.Socket != ""
+	return ep.withSharedServerSocket()
+}
+
+// withSharedServerSocket is e with the shared server's own socket when e has
+// no explicit one and e's host:port is that server (SharedServerSocket).
+func (e Endpoint) withSharedServerSocket() Endpoint {
+	if !e.explicitSocket {
+		e.Socket = SharedServerSocket(e.Host, e.Port)
+	}
+	return e
 }
 
 // loadEndpointConfig is beadsDir's metadata.json, or an empty config when
@@ -165,7 +180,7 @@ func (e Endpoint) WithPassword(password string) Endpoint {
 // config with ServerHost already set). Its password is then the one for host.
 func (e Endpoint) WithHost(host string) Endpoint {
 	e.Host = host
-	return e
+	return e.withSharedServerSocket()
 }
 
 // AtPort is e at port, resolved from source, for a caller whose own port
@@ -176,7 +191,7 @@ func (e Endpoint) AtPort(port int, source PortSource) Endpoint {
 	if source != PortSourceSharedServerDefault {
 		e.PortSharedServer = false
 	}
-	return e
+	return e.withSharedServerSocket()
 }
 
 // WithUser is e as user, a user the caller named (bd init --server-user),

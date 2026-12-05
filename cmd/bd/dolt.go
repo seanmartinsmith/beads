@@ -2772,7 +2772,7 @@ func testDoltConnection() error {
 	unresolvedAdvice := unresolvedServerPortAdvice(host, port)
 	// Under strict-socket mode (bd-rcq9) the test dials what every other bd
 	// connection does: the configured socket, never TCP.
-	socket := doltserver.StrictTransport(doltserver.ConfiguredSocket(cfg))
+	socket := doltserver.StrictTransport(doltserver.ConfiguredSocket(cfg, host, port))
 	if err := doltserver.CheckStrictSocket(socket); err != nil {
 		return HandleError("%v", err)
 	}
@@ -2973,7 +2973,7 @@ func openDoltServerConnection() (*sql.DB, func(), error) {
 		return nil, nil, SilentExit()
 	}
 	user := cfg.GetDoltServerUser()
-	socket := doltserver.ConfiguredSocket(cfg)
+	socket := doltserver.ConfiguredSocket(cfg, host, port)
 	password := os.Getenv("BEADS_DOLT_PASSWORD")
 	if password != "" {
 		// Refuse to send BEADS_DOLT_PASSWORD to a shared-config host the

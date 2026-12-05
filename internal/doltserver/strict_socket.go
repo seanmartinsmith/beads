@@ -15,6 +15,7 @@ import (
 
 	"github.com/steveyegge/beads/internal/config"
 	"github.com/steveyegge/beads/internal/configfile"
+	"github.com/steveyegge/beads/internal/remedy"
 	"github.com/steveyegge/beads/internal/storage/doltutil"
 )
 
@@ -47,15 +48,23 @@ var ErrStrictSocket = errors.New("strict socket mode")
 // SocketStrict reports whether strict-socket mode is on:
 // BEADS_DOLT_SERVER_SOCKET_STRICT when set, else dolt.socket-strict in the
 // user-global config.yaml. Any value other than a false one ("0", "false",
-// "off", ...) turns it on, so a mistyped value fails closed.
+// "off", "no", ...) turns it on, so a mistyped value fails closed, and so does
+// a user config.yaml that cannot be read or parsed: the file may well say
+// true, and a broken line elsewhere in it must not drop the mode silently.
 func SocketStrict() bool {
 	if raw := strings.TrimSpace(config.PrivateGetenv(StrictSocketEnv)); raw != "" {
-		return !isFalsyBool(raw)
+		return !strictSocketFalse(raw)
 	}
-	if raw := config.GetUserYamlConfig(StrictSocketConfigKey); raw != "" {
-		return !isFalsyBool(raw)
+	raw, present, err := config.UserYamlSetting(StrictSocketConfigKey)
+	if err != nil {
+		return true
 	}
-	return false
+	return present && raw != "" && !strictSocketFalse(raw)
+}
+
+// strictSocketFalse reports whether raw is a value that turns the mode off.
+func strictSocketFalse(raw string) bool {
+	return isFalsyBool(raw) || strings.EqualFold(strings.TrimSpace(raw), "no")
 }
 
 // CheckStrictSocket refuses, under strict-socket mode, a dial that has no
@@ -105,7 +114,7 @@ const strictSocketRemedy = "Configure the socket with BEADS_DOLT_SERVER_SOCKET, 
 func strictSocketTCPDial(ctx context.Context, addr string) (net.Conn, error) {
 	if SocketStrict() {
 		return nil, fmt.Errorf("%w (%s) refuses a TCP connection to the Dolt server at %s; bd dials the server only over its unix socket, and your Dolt credential was not sent. %s",
-			ErrStrictSocket, strictSocketSettingNames, addr, strictSocketRemedy)
+			ErrStrictSocket, strictSocketSettingNames, remedy.PrintedValue(addr), strictSocketRemedy)
 	}
 	var d net.Dialer
 	return d.DialContext(ctx, "tcp", addr)
@@ -115,11 +124,12 @@ func init() {
 	mysql.RegisterDialContext("tcp", strictSocketTCPDial)
 }
 
-// ConfiguredSocket is the unix socket fileCfg's workspace dials, before the
-// transport policy (SocketTransport) weighs it: BEADS_DOLT_SERVER_SOCKET,
-// else metadata.json's dolt_server_socket, else, in shared-server mode, the
-// shared server's own listener.socket (SharedServerSocket). "" means TCP.
-func ConfiguredSocket(fileCfg *configfile.Config) string {
+// ConfiguredSocket is the unix socket fileCfg's workspace dials for its
+// server at host:port, before the transport policy (SocketTransport) weighs
+// it: BEADS_DOLT_SERVER_SOCKET, else metadata.json's dolt_server_socket, else
+// the shared server's own listener.socket when host:port is that server
+// (SharedServerSocket). "" means TCP.
+func ConfiguredSocket(fileCfg *configfile.Config, host string, port int) string {
 	if fileCfg != nil {
 		if s := fileCfg.GetDoltServerSocket(); s != "" {
 			return s
@@ -127,46 +137,66 @@ func ConfiguredSocket(fileCfg *configfile.Config) string {
 	} else if s := os.Getenv("BEADS_DOLT_SERVER_SOCKET"); s != "" {
 		return s
 	}
-	return SharedServerSocket()
+	return SharedServerSocket(host, port)
 }
 
 // SharedServerSocket is the unix socket the shared server's own config names,
-// listener.socket in <shared-server>/dolt-server-config.yaml, or "" when the
-// workspace is not in shared-server mode or the file names none. That file
-// lives in the user's private shared-server directory, so one machine's
-// socket never rides in a repository's metadata.json. Only an absolute path
-// counts: an empty listener.socket means Dolt's /tmp default, which any
-// local account can create, and a relative one resolves against Dolt's
-// working directory, not bd's.
-func SharedServerSocket() string {
-	if !IsSharedServerMode() {
+// listener.socket in <shared-server>/dolt-server-config.yaml, for a dial of
+// host:port that is that server: the workspace is in shared-server mode, bd
+// runs its server at host (configfile.BdRunsServerAt) and port is the file's
+// listener.port. Any other endpoint (a remote or team server, another local
+// port) gets "", so the shared socket never reroutes it. That file lives in
+// the user's private shared-server directory, so one machine's socket never
+// rides in a repository's metadata.json. Only an absolute path counts: an
+// empty listener.socket means Dolt's /tmp default, which any local account
+// can create, and a relative one resolves against Dolt's working directory,
+// not bd's.
+func SharedServerSocket(host string, port int) string {
+	if port <= 0 || !IsSharedServerMode() || !configfile.BdRunsServerAt(host) {
 		return ""
 	}
 	dir, err := SharedServerPath()
 	if err != nil {
 		return ""
 	}
-	return serverConfigSocket(doltServerConfigPath(dir))
+	socket, listenerPort := serverConfigListener(doltServerConfigPath(dir))
+	if listenerPort != port {
+		return ""
+	}
+	return socket
 }
 
 // serverConfigSocket is the absolute listener.socket of the Dolt server
 // config at path, or "" when the file is absent, does not parse, or names
 // no absolute socket.
 func serverConfigSocket(path string) string {
+	socket, _ := serverConfigListener(path)
+	return socket
+}
+
+// serverConfigListener is serverConfigSocket's socket and the file's
+// listener.port (0 when it names none).
+func serverConfigListener(path string) (socket string, port int) {
 	if _, err := os.Stat(path); err != nil {
-		return ""
+		return "", 0
 	}
 	cfg, err := servercfg.YamlConfigFromFile(filesys.LocalFS, path)
 	if err != nil {
-		return ""
+		return "", 0
 	}
 	yc, ok := cfg.(*servercfg.YAMLConfig)
-	if !ok || yc.ListenerConfig.Socket == nil {
-		return ""
+	if !ok {
+		return "", 0
 	}
-	socket := strings.TrimSpace(*yc.ListenerConfig.Socket)
+	if yc.ListenerConfig.PortNumber != nil {
+		port = *yc.ListenerConfig.PortNumber
+	}
+	if yc.ListenerConfig.Socket == nil {
+		return "", port
+	}
+	socket = strings.TrimSpace(*yc.ListenerConfig.Socket)
 	if !filepath.IsAbs(socket) {
-		return ""
+		return "", port
 	}
-	return socket
+	return socket, port
 }

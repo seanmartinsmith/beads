@@ -2217,7 +2217,7 @@ func EnsureGlobalDatabase(host string, port int, user, password string) error {
 
 	dsn := doltutil.ServerDSN{
 		// The shared server's socket under strict-socket mode (bd-rcq9).
-		Socket:   StrictTransport(ConfiguredSocket(nil)),
+		Socket:   StrictTransport(ConfiguredSocket(nil, host, port)),
 		Host:     host,
 		Port:     port,
 		User:     user,

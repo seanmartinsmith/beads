@@ -367,12 +367,12 @@ func applyResolvedConfig(ctx context.Context, beadsDir string, fileCfg *configfi
 	if cfg.ServerHost == "" {
 		cfg.ServerHost = fileCfg.GetDoltServerHost()
 	}
-	// Caller, then BEADS_DOLT_SERVER_SOCKET, then metadata.json, then the
-	// shared server's own listener.socket (doltserver.ConfiguredSocket), as on
-	// the CLI path. Still a preference: ResolveSocketTransport may fall back
+	// Caller, then BEADS_DOLT_SERVER_SOCKET, then metadata.json, as on the CLI
+	// path; the shared server's own listener.socket is added below, once the
+	// port is known. Still a preference: ResolveSocketTransport may fall back
 	// to TCP, unless strict-socket mode is on.
 	if cfg.ServerSocket == "" {
-		cfg.ServerSocket = doltserver.ConfiguredSocket(fileCfg)
+		cfg.ServerSocket = fileCfg.GetDoltServerSocket()
 	}
 	// The port and the password come from the endpoint New will dial
 	// (FillServerEndpoint): the store's port rule, the legacy BEADS_DOLT_PORT
@@ -393,6 +393,11 @@ func applyResolvedConfig(ctx context.Context, beadsDir string, fileCfg *configfi
 		cfg.ServerPort = ep.Port
 		cfg.ServerPortSource = ep.PortSource
 		cfg.ServerPortSharedServer = ep.PortSharedServer
+	}
+	if cfg.ServerSocket == "" {
+		// The shared server's own listener.socket, when this host:port is
+		// that server (doltserver.SharedServerSocket, fork, bd-rcq9).
+		cfg.ServerSocket = doltserver.SharedServerSocket(cfg.ServerHost, cfg.ServerPort)
 	}
 	if os.Getenv("BEADS_DOLT_PASSWORD") != "" {
 		socket := cfg.ServerSocket

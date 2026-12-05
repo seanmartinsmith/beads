@@ -649,6 +649,21 @@ func GetUserYamlConfig(key string) string {
 	return strings.TrimSpace(raw)
 }
 
+// UserYamlSetting reads one dotted key from the user-global config.yaml ONLY,
+// as GetUserYamlConfig does, but tells an absent file or key (present false,
+// nil error; a YAML null reads as absent, as in the merged reader) from a file
+// that cannot be read or parsed, or a value that is not a scalar (an error).
+// A security setting reads through it so a broken file can fail closed
+// instead of reading as unset.
+func UserYamlSetting(key string) (value string, present bool, err error) {
+	configPath, err := UserConfigYamlPath()
+	if err != nil {
+		return "", false, nil
+	}
+	value, present, err = yamlValueAtPath(configPath, key, true)
+	return strings.TrimSpace(value), present, err
+}
+
 // MetricsDisabledByUserConfig reports whether the user-global config.yaml sets
 // metrics.disabled: true. Project/BEADS_DIR config is intentionally ignored so a
 // repository can never re-enable metrics for a user who opted out globally.

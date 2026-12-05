@@ -27,7 +27,9 @@ import (
 // never decide a case.
 func isolateStrictSocketEnv(t *testing.T) {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // Windows' os.UserHomeDir
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv(StrictSocketEnv, "")
 	t.Setenv("BEADS_DOLT_SERVER_SOCKET", "")
@@ -74,6 +76,10 @@ func TestSocketStrict_Sources(t *testing.T) {
 		{name: "env mistyped fails closed", env: "yes please", want: true},
 		{name: "user config true", userYAML: "dolt.socket-strict: true\n", want: true},
 		{name: "user config false", userYAML: "dolt.socket-strict: false\n"},
+		{name: "user config no", userYAML: "dolt.socket-strict: \"no\"\n"},
+		{name: "user config without the key", userYAML: "dolt.auto-start: false\n"},
+		{name: "user config with a commented-out dolt section", userYAML: "dolt:\n  # socket-strict: true\n"},
+		{name: "user config that does not parse fails closed", userYAML: "dolt.socket-strict: true\n\tbroken: [\n", want: true},
 		{name: "env false overrides user config", env: "false", userYAML: "dolt.socket-strict: true\n"},
 	}
 	for _, tc := range cases {
@@ -258,27 +264,61 @@ func TestSharedServerSocket_ReadsListenerSocketInSharedServerMode(t *testing.T) 
 	sock := filepath.Join(os.Getenv("BEADS_SHARED_SERVER_DIR"), "dolt.sock")
 	writeSharedServerConfig(t, "listener:\n  host: 127.0.0.1\n  port: 3308\n  socket: "+sock+"\n")
 
-	if got := SharedServerSocket(); got != "" {
+	if got := SharedServerSocket("127.0.0.1", 3308); got != "" {
 		t.Errorf("not in shared-server mode: SharedServerSocket() = %q, want \"\"", got)
 	}
 	t.Setenv("BEADS_DOLT_SHARED_SERVER", "1")
-	if got := SharedServerSocket(); got != sock {
-		t.Errorf("SharedServerSocket() = %q, want %q", got, sock)
+	if got := SharedServerSocket("127.0.0.1", 3308); got != sock {
+		t.Errorf("SharedServerSocket(127.0.0.1:3308) = %q, want %q", got, sock)
 	}
-	if got := ConfiguredSocket(&configfile.Config{}); got != sock {
+	if got := ConfiguredSocket(&configfile.Config{}, "", 3308); got != sock {
 		t.Errorf("ConfiguredSocket(no env, no metadata) = %q, want the server config's %q", got, sock)
 	}
-	if got := ConfiguredSocket(&configfile.Config{DoltServerSocket: "/meta/dolt.sock"}); got != "/meta/dolt.sock" {
+	if got := ConfiguredSocket(&configfile.Config{DoltServerSocket: "/meta/dolt.sock"}, "", 3308); got != "/meta/dolt.sock" {
 		t.Errorf("ConfiguredSocket(metadata.json) = %q, want metadata.json's socket first", got)
 	}
 	t.Setenv("BEADS_DOLT_SERVER_SOCKET", "/env/dolt.sock")
-	if got := ConfiguredSocket(&configfile.Config{DoltServerSocket: "/meta/dolt.sock"}); got != "/env/dolt.sock" {
+	if got := ConfiguredSocket(&configfile.Config{DoltServerSocket: "/meta/dolt.sock"}, "", 3308); got != "/env/dolt.sock" {
 		t.Errorf("ConfiguredSocket(env) = %q, want the env socket first", got)
 	}
 	t.Setenv("BEADS_DOLT_SERVER_SOCKET", "")
 	ep := endpointFor("", &configfile.Config{}, &Config{Port: 3308})
 	if ep.Socket != sock {
 		t.Errorf("endpoint socket = %q, want the shared server's %q", ep.Socket, sock)
+	}
+
+	// The socket belongs to the server the file describes, 127.0.0.1:3308:
+	// a remote or team host, or another local port, never takes it, so it
+	// cannot reroute their reads and writes to the local shared server.
+	for _, tc := range []struct {
+		host string
+		port int
+	}{
+		{"team.example.com", 4406},
+		{"team.example.com", 3308},
+		{"127.0.0.1", 3307},
+		{"::1", 3308},
+	} {
+		if got := SharedServerSocket(tc.host, tc.port); got != "" {
+			t.Errorf("SharedServerSocket(%s, %d) = %q, want \"\" (not the shared server)", tc.host, tc.port, got)
+		}
+	}
+	remote := endpointFor("", &configfile.Config{DoltServerHost: "team.example.com"}, &Config{Port: 4406})
+	if remote.Socket != "" {
+		t.Errorf("remote endpoint socket = %q, want none", remote.Socket)
+	}
+	if got := ep.WithHost("team.example.com").Socket; got != "" {
+		t.Errorf("WithHost(team.example.com) kept the shared socket %q", got)
+	}
+	if got := ep.AtPort(3307, PortSourceEnv).Socket; got != "" {
+		t.Errorf("AtPort(3307) kept the shared socket %q", got)
+	}
+	if got := remote.WithHost("127.0.0.1").AtPort(3308, PortSourceEnv).Socket; got != sock {
+		t.Errorf("an endpoint moved onto 127.0.0.1:3308 has socket %q, want the shared server's %q", got, sock)
+	}
+	explicit := endpointFor("", &configfile.Config{DoltServerSocket: "/meta/dolt.sock"}, &Config{Port: 3308})
+	if got := explicit.AtPort(3307, PortSourceEnv).Socket; got != "/meta/dolt.sock" {
+		t.Errorf("AtPort dropped metadata.json's socket: %q", got)
 	}
 }
 
@@ -294,7 +334,7 @@ func TestSharedServerSocket_IgnoresDefaultAndRelativeSockets(t *testing.T) {
 		isolateStrictSocketEnv(t)
 		t.Setenv("BEADS_DOLT_SHARED_SERVER", "1")
 		writeSharedServerConfig(t, body)
-		if got := SharedServerSocket(); got != "" {
+		if got := SharedServerSocket("127.0.0.1", 3308); got != "" {
 			t.Errorf("config %q: SharedServerSocket() = %q, want \"\"", body, got)
 		}
 	}

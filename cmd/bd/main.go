@@ -335,7 +335,7 @@ func resolveDoltServerConnection(ctx context.Context, beadsDir string, fileCfg *
 	// straight to dolt.New, and a port arriving there without its source is
 	// read as a caller assertion (see ApplyResolvedServerPort).
 	dolt.ApplyResolvedServerPort(beadsDir, doltCfg)
-	doltCfg.ServerSocket = doltserver.ConfiguredSocket(fileCfg)
+	doltCfg.ServerSocket = doltserver.ConfiguredSocket(fileCfg, doltCfg.ServerHost, doltCfg.ServerPort)
 	doltCfg.BeadsDir = beadsDir
 	if os.Getenv("BEADS_DOLT_PASSWORD") != "" {
 		if err := dolt.CheckServerEndpointTrust(beadsDir, fileCfg, doltCfg.ServerHost, doltCfg.ServerPort, doltCfg.ServerSocket); err != nil {

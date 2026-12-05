@@ -79,7 +79,7 @@ func RunDoltPerformanceDiagnostics(path string, enableProfiling bool) (*DoltPerf
 	}
 
 	// Check server status
-	serverRunning := isDoltServerRunning(doltserver.ConfiguredSocket(fileCfg), host, dsCfg.Port)
+	serverRunning := isDoltServerRunning(doltserver.ConfiguredSocket(fileCfg, host, dsCfg.Port), host, dsCfg.Port)
 	if serverRunning {
 		metrics.ServerStatus = "running"
 	} else {
@@ -153,12 +153,12 @@ func runDoltServerDiagnostics(metrics *DoltPerfMetrics, cfg *configfile.Config, 
 	// for externally-hosted Dolt servers (bd-h5k7).
 	password := cfg.GetDoltServerPasswordForPort(port)
 	if password != "" || cfg.GetDoltCredentialCommand() != "" {
-		if err := dolt.CheckServerEndpointTrust(beadsDir, cfg, host, port, doltserver.ConfiguredSocket(cfg)); err != nil {
+		if err := dolt.CheckServerEndpointTrust(beadsDir, cfg, host, port, doltserver.ConfiguredSocket(cfg, host, port)); err != nil {
 			return err
 		}
 	}
 	dsn := doltutil.ServerDSN{
-		Socket:   doltserver.StrictTransport(doltserver.ConfiguredSocket(cfg)),
+		Socket:   doltserver.StrictTransport(doltserver.ConfiguredSocket(cfg, host, port)),
 		Host:     host,
 		Port:     port,
 		User:     cfg.GetDoltServerUser(),

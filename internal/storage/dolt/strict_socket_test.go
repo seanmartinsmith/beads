@@ -53,7 +53,9 @@ func strictSquatter(t *testing.T) (host string, port int, accepted *atomic.Int32
 func strictSocketOn(t *testing.T) {
 	t.Helper()
 	t.Setenv("BEADS_TEST_MODE", "1")
-	t.Setenv("HOME", t.TempDir())
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	t.Setenv("BEADS_DOLT_SERVER_SOCKET", "")
 	t.Setenv(doltserver.StrictSocketEnv, "1")
 }
@@ -90,7 +92,9 @@ func TestNewServerMode_StrictSocketDownTCPUpFailsNamingTheSocket(t *testing.T) {
 // mode runs without one.
 func TestInitializeServerCircuitBreaker_NoneUnderStrictSocket(t *testing.T) {
 	t.Setenv("BEADS_TEST_MODE", "")
-	t.Setenv("HOME", t.TempDir())
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	cfg := &Config{ServerHost: "127.0.0.1", ServerPort: 3308, Database: "test_strict_breaker"}
 	t.Setenv(doltserver.StrictSocketEnv, "0")
 	if initializeServerCircuitBreaker(cfg) == nil {

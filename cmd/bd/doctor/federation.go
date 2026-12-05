@@ -838,7 +838,7 @@ func doltModeServerReachable(beadsDir string, cfg *configfile.Config) bool {
 func federationStoreConfig(beadsDir, doltPath string) *dolt.Config {
 	storeCfg := doltServerConfig(beadsDir, doltPath)
 	if cfg, err := configfile.Load(beadsDir); err == nil && cfg != nil {
-		storeCfg.ServerSocket = doltserver.ConfiguredSocket(cfg)
+		storeCfg.ServerSocket = doltserver.ConfiguredSocket(cfg, storeCfg.ServerHost, storeCfg.ServerPort)
 	}
 	return storeCfg
 }

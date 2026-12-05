@@ -1885,9 +1885,7 @@ func applyConfigDefaults(cfg *Config) {
 
 	// Server connection defaults (applied in server mode; embedded mode bypasses TCP)
 	if cfg.ServerSocket == "" {
-		// BEADS_DOLT_SERVER_SOCKET, else the shared server's own
-		// listener.socket in shared-server mode.
-		cfg.ServerSocket = doltserver.ConfiguredSocket(nil)
+		cfg.ServerSocket = os.Getenv("BEADS_DOLT_SERVER_SOCKET")
 	}
 	if cfg.ServerHost == "" {
 		// Host resolution: BEADS_DOLT_SERVER_HOST env > default 127.0.0.1.
@@ -1899,6 +1897,11 @@ func applyConfigDefaults(cfg *Config) {
 	}
 	ResolveServerPort(cfg)
 	applyTestModePortGuard(cfg)
+	if cfg.ServerSocket == "" {
+		// The shared server's own listener.socket, when the resolved
+		// host:port is that server (fork, bd-rcq9).
+		cfg.ServerSocket = doltserver.SharedServerSocket(cfg.ServerHost, cfg.ServerPort)
+	}
 	if cfg.ServerUser == "" {
 		cfg.ServerUser = "root"
 	}

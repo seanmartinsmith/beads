@@ -113,7 +113,7 @@ func RunServerHealthChecks(path string) ServerHealthResult {
 	}
 
 	// Check 1: Server reachability (TCP connect)
-	reachCheck := checkServerReachable(doltserver.ConfiguredSocket(cfg), host, port)
+	reachCheck := checkServerReachable(doltserver.ConfiguredSocket(cfg, host, port), host, port)
 	result.Checks = append(result.Checks, reachCheck)
 	if reachCheck.Status == StatusError {
 		result.OverallOK = false
@@ -327,7 +327,7 @@ func checkDoltVersion(cfg *configfile.Config, beadsDir string) (DoctorCheck, *sq
 	if password != "" {
 		// Refuse to send BEADS_DOLT_PASSWORD to a shared-config host the
 		// workspace never pinned, as the store's open does (GH#7886).
-		if err := doltserver.CheckEndpointTrust(beadsDir, cfg, host, port, doltserver.ConfiguredSocket(cfg)); err != nil {
+		if err := doltserver.CheckEndpointTrust(beadsDir, cfg, host, port, doltserver.ConfiguredSocket(cfg, host, port)); err != nil {
 			return DoctorCheck{
 				Name:     "Dolt Version",
 				Status:   StatusError,
@@ -341,7 +341,7 @@ func checkDoltVersion(cfg *configfile.Config, beadsDir string) (DoctorCheck, *sq
 
 	// Build DSN without database (just to test server connectivity)
 	connStr := doltutil.ServerDSN{
-		Socket:   doltserver.StrictTransport(doltserver.ConfiguredSocket(cfg)),
+		Socket:   doltserver.StrictTransport(doltserver.ConfiguredSocket(cfg, host, port)),
 		Host:     host,
 		Port:     port,
 		User:     user,
