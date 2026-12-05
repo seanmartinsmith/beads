@@ -41,6 +41,7 @@ import (
 	"github.com/steveyegge/beads/internal/githooksenv"
 	"github.com/steveyegge/beads/internal/gittraceenv"
 	"github.com/steveyegge/beads/internal/lockfile"
+	"github.com/steveyegge/beads/internal/remedy"
 	"github.com/steveyegge/beads/internal/storage/doltutil"
 )
 
@@ -2452,7 +2453,7 @@ func stopLocked(beadsDir string) error {
 	cfg := DefaultConfig(beadsDir)
 	ep := ResolveEndpoint(beadsDir, nil).WithHost(cfg.Host).AtPort(state.Port, PortSourcePortFile)
 	if flushErr := FlushWorkingSet(ep); flushErr != nil {
-		fmt.Fprintf(os.Stderr, "Warning: could not flush working set before stop: %v\n", flushErr)
+		fmt.Fprintf(os.Stderr, "Warning: could not flush working set before stop: %s\n", remedy.PrintedMessage(flushErr))
 	}
 
 	if err := gracefulStop(state.PID, 5*time.Second); err != nil {
