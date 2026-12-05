@@ -28,9 +28,11 @@ type initGuardDBCheck struct {
 // is closed before returning.
 //
 // Returns Reachable=false when the server cannot be reached (FR-030), so the
-// caller can fall through to existing "already initialized" behavior.
-func checkDatabaseOnServer(host string, port int, user, password, dbName string, tls bool) initGuardDBCheck {
+// caller can fall through to existing "already initialized" behavior. socket,
+// when set, is dialed instead of host:port (doltserver.StrictTransport).
+func checkDatabaseOnServer(socket, host string, port int, user, password, dbName string, tls bool) initGuardDBCheck {
 	dsn := doltutil.ServerDSN{
+		Socket:   socket,
 		Host:     host,
 		Port:     port,
 		User:     user,

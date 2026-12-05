@@ -61,7 +61,10 @@ func openFixDB(beadsDir string, cfg *configfile.Config) (*sql.DB, error) {
 	if !ep.Resolved() && ep.Socket != "" {
 		return nil, fmt.Errorf("only the unix socket %s names this workspace's Dolt server (no port resolved), and bd doctor --fix does not dial a socket yet", remedy.PrintedValue(ep.Socket))
 	}
-	return openWorkspaceDB(ep, cfg, "")
+	// TCP at the port, except under strict-socket mode (bd-rcq9), where the
+	// configured socket is the only transport; openScanDB makes the same
+	// choice, so a fix still writes the server its scan read.
+	return openWorkspaceDB(ep, cfg, doltserver.StrictTransport(ep.Socket))
 }
 
 // openScanDB opens the server a read-only doctor scan reads
@@ -80,7 +83,7 @@ func openScanDB(beadsDir string, cfg *configfile.Config) (*sql.DB, error) {
 	if err := ep.UnresolvedError(); err != nil {
 		return nil, err
 	}
-	socket := ""
+	socket := doltserver.StrictTransport(ep.Socket) // openFixDB's transport
 	if !ep.Resolved() {
 		socket = ep.Transport()
 	}

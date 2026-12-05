@@ -436,7 +436,7 @@ func TestDoctorChecksNameConfiguredValuesEscaped(t *testing.T) {
 		requireDoctorTextEscaped(t, "unreachable Message", unreachable.Message)
 	})
 	t.Run("server reachable", func(t *testing.T) {
-		got := checkServerReachable(doctorHostileValue, 1)
+		got := checkServerReachable("", doctorHostileValue, 1)
 		requireDoctorTextEscaped(t, "Message", got.Message)
 		requireDoctorTextEscaped(t, "Detail", got.Detail)
 	})

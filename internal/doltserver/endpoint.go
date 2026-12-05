@@ -41,7 +41,8 @@ import (
 //     user. It is resolved only for a dial (DialDSN, WithIdentity), since it
 //     runs a command.
 //   - The transport is the store's: a live unix socket first, else TCP
-//     (SocketTransport).
+//     (SocketTransport); under strict-socket mode the socket only
+//     (SocketStrict). The socket is ConfiguredSocket's.
 //   - An endpoint with neither a port nor a socket is never dialed: there is
 //     no server at 127.0.0.1:0, and no default port stands in for it.
 //     UnresolvedAdvice says what to do instead.
@@ -107,7 +108,7 @@ func endpointFor(beadsDir string, fileCfg *configfile.Config, dial *Config) Endp
 		PortSource:        dial.PortSource,
 		PortSharedServer:  dial.PortSharedServer,
 		Mode:              dial.Mode,
-		Socket:            fileCfg.GetDoltServerSocket(),
+		Socket:            ConfiguredSocket(fileCfg),
 		User:              fileCfg.GetDoltServerUser(),
 		TLS:               fileCfg.GetDoltServerTLS(),
 		Database:          fileCfg.GetDoltDatabase(),
@@ -320,12 +321,16 @@ func (e Endpoint) DialDSN(ctx context.Context, database string) (doltutil.Server
 	if err := e.UnresolvedError(); err != nil {
 		return doltutil.ServerDSN{}, err
 	}
+	socket := e.Transport()
+	if err := CheckStrictSocket(socket); err != nil {
+		return doltutil.ServerDSN{}, err
+	}
 	id, err := e.WithIdentity(ctx)
 	if err != nil {
 		return doltutil.ServerDSN{}, fmt.Errorf("resolving dolt credential command: %w", err)
 	}
 	return doltutil.ServerDSN{
-		Socket:   e.Transport(),
+		Socket:   socket,
 		Host:     e.Host,
 		Port:     e.Port,
 		User:     id.User,
@@ -351,7 +356,11 @@ func (e Endpoint) Probe(timeout time.Duration) error {
 	if err := e.UnresolvedError(); err != nil {
 		return err
 	}
-	if socket := SocketTransport(e.Socket, e.Host, e.Port, timeout); socket != "" {
+	socket := SocketTransport(e.Socket, e.Host, e.Port, timeout)
+	if err := CheckStrictSocket(socket); err != nil {
+		return err
+	}
+	if socket != "" {
 		return socketDialProbe("unix", socket, timeout)
 	}
 	return socketDialProbe("tcp", e.Addr(), timeout)
@@ -371,7 +380,9 @@ var socketDialProbe = func(network, addr string, timeout time.Duration) error {
 // SocketTransport is the store's socket-first / TCP-fallback policy: the
 // unix socket to dial, or "" for TCP. A configured socket is used when it
 // is live; when it is not and TCP at host:port is, TCP; when neither is,
-// the socket, so the error names the socket the workspace configured.
+// the socket, so the error names the socket the workspace configured. Under
+// strict-socket mode (SocketStrict) a configured socket is kept unprobed,
+// live or not, and TCP is never probed.
 func SocketTransport(socket, host string, port int, timeout time.Duration) string {
 	return SocketTransportWith(socketDialProbe, socket, host, port, timeout)
 }
@@ -380,6 +391,9 @@ func SocketTransport(socket, host string, port int, timeout time.Duration) strin
 func SocketTransportWith(probe func(network, addr string, timeout time.Duration) error, socket, host string, port int, timeout time.Duration) string {
 	if socket == "" {
 		return ""
+	}
+	if SocketStrict() {
+		return socket // strict-socket mode: never TCP, so a dead socket fails at the dial, naming it
 	}
 	if probe("unix", socket, timeout) == nil {
 		return socket // socket is live — keep using it

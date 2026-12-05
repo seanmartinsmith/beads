@@ -1750,7 +1750,7 @@ func resolveCfgDir(doltDir string) (string, error) {
 // this field, and Dolt's YAML loader uses yaml.UnmarshalStrict, so an
 // unrecognized key is a hard parse error at server startup, not a
 // silently-ignored one.
-func buildDoltServerYAMLConfig(host string, port, remotesAPIPort int, debug bool, cfgDir string) ([]byte, error) {
+func buildDoltServerYAMLConfig(host string, port, remotesAPIPort int, debug bool, cfgDir, socket string) ([]byte, error) {
 	logLevel := serverLogLevel(debug)
 	archiveLevel := 0
 	yc := &servercfg.YAMLConfig{
@@ -1768,6 +1768,9 @@ func buildDoltServerYAMLConfig(host string, port, remotesAPIPort int, debug bool
 	}
 	if remotesAPIPort > 0 {
 		yc.RemotesapiConfig.Port_ = &remotesAPIPort
+	}
+	if socket != "" {
+		yc.ListenerConfig.Socket = &socket
 	}
 	return yaml.Marshal(yc)
 }
@@ -2046,7 +2049,11 @@ func startLocked(beadsDir string) (*State, error) {
 
 			var cmdArgs []string
 			if useArchiveLevelConfig {
-				cfgBody, cfgErr := buildDoltServerYAMLConfig(cfg.Host, actualPort, cfg.RemotesAPIPort, debug, cfgDir)
+				// Keep the socket a hand-edited config names (fork,
+				// bd-rcq9): it is how clients find the shared server's
+				// socket (SharedServerSocket), and a rewrite that dropped it
+				// would leave strict-socket clients unable to connect.
+				cfgBody, cfgErr := buildDoltServerYAMLConfig(cfg.Host, actualPort, cfg.RemotesAPIPort, debug, cfgDir, serverConfigSocket(doltServerConfigPath(beadsDir)))
 				if cfgErr != nil {
 					lastErr = fmt.Errorf("rendering managed sql-server config: %w", cfgErr)
 					if movable {
@@ -2209,6 +2216,8 @@ func EnsureGlobalDatabase(host string, port int, user, password string) error {
 	defer cancel()
 
 	dsn := doltutil.ServerDSN{
+		// The shared server's socket under strict-socket mode (bd-rcq9).
+		Socket:   StrictTransport(ConfiguredSocket(nil)),
 		Host:     host,
 		Port:     port,
 		User:     user,

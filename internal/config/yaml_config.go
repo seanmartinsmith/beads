@@ -404,6 +404,10 @@ var userGlobalExactKeys = map[string]bool{
 	"mail.delegate":        true,
 	"dolt.remotesapi-port": true,
 	"node_id":              true,
+	// Strict-socket mode (fork, bd-rcq9) guards this machine's Dolt
+	// credential, and doltserver.SocketStrict reads it from the user-global
+	// file only, so a repository cannot turn it off for its clones.
+	"dolt.socket-strict": true,
 }
 
 func IsUserGlobalKey(key string) bool {

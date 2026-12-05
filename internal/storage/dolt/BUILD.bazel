@@ -378,6 +378,7 @@ go_test(
         "stats_reporter_contract_test.go",
         "store_branch_pin_test.go",
         "store_unit_test.go",
+        "strict_socket_test.go",
         "suite_leak_linux_test.go",
         "suite_temp_test.go",
         "sweeper_contract_test.go",

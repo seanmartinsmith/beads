@@ -568,6 +568,8 @@ func openServerCatalogDB(ep doltserver.Endpoint) (*sql.DB, error) {
 		}
 	}
 	connStr := doltutil.ServerDSN{
+		// TCP, except under strict-socket mode (bd-rcq9): the socket.
+		Socket:   doltserver.StrictTransport(ep.Socket),
 		Host:     ep.Host,
 		Port:     ep.Port,
 		User:     ep.User,

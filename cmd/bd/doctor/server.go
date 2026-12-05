@@ -113,7 +113,7 @@ func RunServerHealthChecks(path string) ServerHealthResult {
 	}
 
 	// Check 1: Server reachability (TCP connect)
-	reachCheck := checkServerReachable(host, port)
+	reachCheck := checkServerReachable(doltserver.ConfiguredSocket(cfg), host, port)
 	result.Checks = append(result.Checks, reachCheck)
 	if reachCheck.Status == StatusError {
 		result.OverallOK = false
@@ -275,10 +275,21 @@ func checkStaleDatabases(db *sql.DB) DoctorCheck {
 	}
 }
 
-// checkServerReachable checks if the server is reachable via TCP
-func checkServerReachable(host string, port int) DoctorCheck {
-	addr := doltutil.ServerAddr(host, port)
-	_, err := doltserver.ProbeSQLServer("tcp", addr, 5*time.Second)
+// checkServerReachable checks if the server is reachable via TCP, or, under
+// strict-socket mode (bd-rcq9), over socket, the only transport bd dials.
+func checkServerReachable(socket, host string, port int) DoctorCheck {
+	network, addr, err := doltserver.ProbeTarget(socket, host, port)
+	if err != nil {
+		return DoctorCheck{
+			Name:     "Server Reachable",
+			Status:   StatusError,
+			Message:  "No socket to dial under strict socket mode",
+			Detail:   err.Error(),
+			Fix:      "Configure the Dolt server socket, or turn strict socket mode off",
+			Category: CategoryFederation,
+		}
+	}
+	_, err = doltserver.ProbeSQLServer(network, addr, 5*time.Second)
 	if err != nil {
 		// The dial error repeats the host.
 		return DoctorCheck{
@@ -316,7 +327,7 @@ func checkDoltVersion(cfg *configfile.Config, beadsDir string) (DoctorCheck, *sq
 	if password != "" {
 		// Refuse to send BEADS_DOLT_PASSWORD to a shared-config host the
 		// workspace never pinned, as the store's open does (GH#7886).
-		if err := doltserver.CheckEndpointTrust(beadsDir, cfg, host, port, cfg.GetDoltServerSocket()); err != nil {
+		if err := doltserver.CheckEndpointTrust(beadsDir, cfg, host, port, doltserver.ConfiguredSocket(cfg)); err != nil {
 			return DoctorCheck{
 				Name:     "Dolt Version",
 				Status:   StatusError,
@@ -330,6 +341,7 @@ func checkDoltVersion(cfg *configfile.Config, beadsDir string) (DoctorCheck, *sq
 
 	// Build DSN without database (just to test server connectivity)
 	connStr := doltutil.ServerDSN{
+		Socket:   doltserver.StrictTransport(doltserver.ConfiguredSocket(cfg)),
 		Host:     host,
 		Port:     port,
 		User:     user,

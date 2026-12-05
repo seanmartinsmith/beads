@@ -63,6 +63,9 @@ func openDoltDB(beadsDir string) (*sql.DB, *configfile.Config, error) {
 	}
 
 	connStr := doltutil.ServerDSN{
+		// TCP, as before, except under strict-socket mode (bd-rcq9), where
+		// the configured socket is the only transport bd dials.
+		Socket:   doltserver.StrictTransport(ep.Socket),
 		Host:     host,
 		Port:     port,
 		User:     user,

@@ -2675,7 +2675,7 @@ func TestStartupProofUsesReadyLineWithoutListenerOwnership(t *testing.T) {
 	if got, ok := findLogLevel(args); !ok || got != "info" {
 		t.Fatalf("buildDoltServerArgs log level = %q, want info (args %v)", got, args)
 	}
-	body, err := buildDoltServerYAMLConfig("127.0.0.1", 3308, 0, false, "/tmp/.doltcfg")
+	body, err := buildDoltServerYAMLConfig("127.0.0.1", 3308, 0, false, "/tmp/.doltcfg", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2747,7 +2747,7 @@ func TestVerifyRemotesAPIState(t *testing.T) {
 // TestLifecycle_SharedServerSQLCommitSurvivesKill checks the running server,
 // but only where Dolt-backed integration tests run).
 func TestBuildDoltServerYAMLConfig(t *testing.T) {
-	body, err := buildDoltServerYAMLConfig("127.0.0.1", 54321, 8081, false, "/tmp/some/.doltcfg")
+	body, err := buildDoltServerYAMLConfig("127.0.0.1", 54321, 8081, false, "/tmp/some/.doltcfg", "")
 	if err != nil {
 		t.Fatalf("buildDoltServerYAMLConfig: %v", err)
 	}
@@ -2792,7 +2792,7 @@ func TestBuildDoltServerYAMLConfig(t *testing.T) {
 // YAML config's log level the same way buildDoltServerArgs does for the
 // CLI-flag form.
 func TestBuildDoltServerYAMLConfig_DebugLogLevel(t *testing.T) {
-	body, err := buildDoltServerYAMLConfig("127.0.0.1", 54321, 0, true, "/tmp/some/.doltcfg")
+	body, err := buildDoltServerYAMLConfig("127.0.0.1", 54321, 0, true, "/tmp/some/.doltcfg", "")
 	if err != nil {
 		t.Fatalf("buildDoltServerYAMLConfig: %v", err)
 	}

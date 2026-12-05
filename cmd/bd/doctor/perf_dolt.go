@@ -79,7 +79,7 @@ func RunDoltPerformanceDiagnostics(path string, enableProfiling bool) (*DoltPerf
 	}
 
 	// Check server status
-	serverRunning := isDoltServerRunning(host, dsCfg.Port)
+	serverRunning := isDoltServerRunning(doltserver.ConfiguredSocket(fileCfg), host, dsCfg.Port)
 	if serverRunning {
 		metrics.ServerStatus = "running"
 	} else {
@@ -153,11 +153,12 @@ func runDoltServerDiagnostics(metrics *DoltPerfMetrics, cfg *configfile.Config, 
 	// for externally-hosted Dolt servers (bd-h5k7).
 	password := cfg.GetDoltServerPasswordForPort(port)
 	if password != "" || cfg.GetDoltCredentialCommand() != "" {
-		if err := dolt.CheckServerEndpointTrust(beadsDir, cfg, host, port, cfg.GetDoltServerSocket()); err != nil {
+		if err := dolt.CheckServerEndpointTrust(beadsDir, cfg, host, port, doltserver.ConfiguredSocket(cfg)); err != nil {
 			return err
 		}
 	}
 	dsn := doltutil.ServerDSN{
+		Socket:   doltserver.StrictTransport(doltserver.ConfiguredSocket(cfg)),
 		Host:     host,
 		Port:     port,
 		User:     cfg.GetDoltServerUser(),
@@ -293,9 +294,14 @@ func measureQueryTime(ctx context.Context, db *sql.DB, query string) int64 {
 // isDoltServerRunning checks if a dolt sql-server is responding at host:port,
 // joined by doltutil.ServerAddr as the store's fail-fast probe and DSN join
 // them, so an IPv6 host configured bare ("::1") or bracketed ("[::1]") probes
-// the address the store dials.
-func isDoltServerRunning(host string, port int) bool {
-	_, err := doltserver.ProbeSQLServer("tcp", doltutil.ServerAddr(host, port), 2*time.Second)
+// the address the store dials. Under strict-socket mode (bd-rcq9) it probes
+// socket instead (doltserver.ProbeTarget).
+func isDoltServerRunning(socket, host string, port int) bool {
+	network, addr, err := doltserver.ProbeTarget(socket, host, port)
+	if err != nil {
+		return false
+	}
+	_, err = doltserver.ProbeSQLServer(network, addr, 2*time.Second)
 	return err == nil
 }
 

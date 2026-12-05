@@ -49,6 +49,7 @@ func runCheckHealth(path string) error {
 	var issues []string
 
 	dsn := doltutil.ServerDSN{
+		Socket:   doltserver.StrictTransport(ep.Socket),
 		Host:     host,
 		Port:     port,
 		User:     cfg.GetDoltServerUser(),

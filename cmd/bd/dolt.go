@@ -2770,9 +2770,18 @@ func testDoltConnection() error {
 	port := dc.Port
 	addr := doltutil.ServerAddr(host, port)
 	unresolvedAdvice := unresolvedServerPortAdvice(host, port)
+	// Under strict-socket mode (bd-rcq9) the test dials what every other bd
+	// connection does: the configured socket, never TCP.
+	socket := doltserver.StrictTransport(doltserver.ConfiguredSocket(cfg))
+	if err := doltserver.CheckStrictSocket(socket); err != nil {
+		return HandleError("%v", err)
+	}
+	if socket != "" {
+		addr = socket
+	}
 
 	if jsonOutput {
-		ok := unresolvedAdvice == "" && testServerConnection(host, port)
+		ok := unresolvedAdvice == "" && testServerConnection(socket, host, port)
 		if err := outputJSON(map[string]interface{}{
 			"host":          host,
 			"port":          port,
@@ -2794,7 +2803,7 @@ func testDoltConnection() error {
 
 	fmt.Printf("Testing connection to %s...\n", remedy.PrintedValue(addr))
 
-	if testServerConnection(host, port) {
+	if testServerConnection(socket, host, port) {
 		fmt.Printf("%s\n", ui.RenderPass("✓ Connection successful"))
 	} else {
 		fmt.Printf("%s\n", ui.RenderWarn("✗ Connection failed"))
@@ -2843,10 +2852,15 @@ func testDoltConnection() error {
 // Tests may reduce this to avoid slow unreachable-host hangs in CI.
 var serverDialTimeout = 3 * time.Second
 
-func testServerConnection(host string, port int) bool {
-	addr := doltutil.ServerAddr(host, port)
+// testServerConnection probes the server at host:port, or at socket when it
+// is set (strict-socket mode).
+func testServerConnection(socket, host string, port int) bool {
+	network, addr := "tcp", doltutil.ServerAddr(host, port)
+	if socket != "" {
+		network, addr = "unix", socket
+	}
 
-	_, err := doltserver.ProbeSQLServer("tcp", addr, serverDialTimeout)
+	_, err := doltserver.ProbeSQLServer(network, addr, serverDialTimeout)
 	return err == nil
 }
 
@@ -2959,16 +2973,18 @@ func openDoltServerConnection() (*sql.DB, func(), error) {
 		return nil, nil, SilentExit()
 	}
 	user := cfg.GetDoltServerUser()
+	socket := doltserver.ConfiguredSocket(cfg)
 	password := os.Getenv("BEADS_DOLT_PASSWORD")
 	if password != "" {
 		// Refuse to send BEADS_DOLT_PASSWORD to a shared-config host the
 		// workspace never pinned, as the store's open does (GH#7886).
-		if err := doltserver.CheckEndpointTrust(beadsDir, cfg, host, port, cfg.GetDoltServerSocket()); err != nil {
+		if err := doltserver.CheckEndpointTrust(beadsDir, cfg, host, port, socket); err != nil {
 			return nil, nil, HandleError("%v", err)
 		}
 	}
 
 	connStr := doltutil.ServerDSN{
+		Socket:   doltserver.StrictTransport(socket),
 		Host:     host,
 		Port:     port,
 		User:     user,

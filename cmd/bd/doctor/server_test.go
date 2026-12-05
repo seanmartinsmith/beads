@@ -45,7 +45,7 @@ func TestIsValidIdentifier(t *testing.T) {
 // TestCheckServerReachable_UnreachableHost verifies error when server is not reachable.
 func TestCheckServerReachable_UnreachableHost(t *testing.T) {
 	// Use a port that's almost certainly not listening
-	check := checkServerReachable("127.0.0.1", 19999)
+	check := checkServerReachable("", "127.0.0.1", 19999)
 
 	if check.Status != StatusError {
 		t.Errorf("Status = %q, want %q", check.Status, StatusError)
@@ -65,7 +65,7 @@ func TestCheckServerReachableIPv6Host(t *testing.T) {
 	port, _ := testutil.IPv6LoopbackListener(t)
 	want := "Connected to " + net.JoinHostPort("::1", strconv.Itoa(port))
 	for _, host := range []string{"::1", "[::1]"} {
-		check := checkServerReachable(host, port)
+		check := checkServerReachable("", host, port)
 		if check.Status != StatusOK || check.Message != want {
 			t.Errorf("checkServerReachable(%q) = %s %q (%s), want %s %q", host, check.Status, check.Message, check.Detail, StatusOK, want)
 		}

@@ -271,3 +271,58 @@ func TestOpenFixDBRefusesUnpinnedRemoteEndpointWithPassword(t *testing.T) {
 		_ = db.Close()
 	}
 }
+
+// TestFixAndScanConnectionsDialTheSocketUnderStrictSocketMode: under
+// strict-socket mode (bd-rcq9) the bd doctor --fix repair connection
+// (openFixDB) and the read-only scans (openScanDB) both dial the configured
+// socket beside a resolved port, so neither reaches TCP and a fix still writes
+// the server its scan read. Mode off, both dial TCP at the port, as before.
+// Nothing listens at either address, so each error names the one dialed.
+func TestFixAndScanConnectionsDialTheSocketUnderStrictSocketMode(t *testing.T) {
+	port := closedLocalPorts(t, 1)[0]
+	tcpAddr := "127.0.0.1:" + strconv.Itoa(port)
+	for _, tc := range []struct {
+		name   string
+		strict string
+	}{
+		{name: "mode off dials TCP", strict: "0"},
+		{name: "strict dials the socket", strict: "1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			beadsDir, _ := fixEndpointWorkspace(t)
+			socket := filepath.Join(t.TempDir(), "dolt.sock")
+			t.Setenv("BEADS_DOLT_SERVER_PORT", strconv.Itoa(port))
+			t.Setenv("BEADS_DOLT_SERVER_SOCKET", socket)
+			t.Setenv(doltserver.StrictSocketEnv, tc.strict)
+			want, notWant := tcpAddr, socket
+			if tc.strict == "1" {
+				want, notWant = socket, tcpAddr
+			}
+			opens := map[string]func(string) error{
+				"fix": func(d string) error {
+					db, _, err := openDoltDB(d)
+					if db != nil {
+						_ = db.Close()
+					}
+					return err
+				},
+				"scan": func(d string) error {
+					db, _, err := openDoltScanDB(d)
+					if db != nil {
+						_ = db.Close()
+					}
+					return err
+				},
+			}
+			for name, open := range opens {
+				err := open(beadsDir)
+				if err == nil {
+					t.Fatalf("%s connection succeeded; nothing listens at %s", name, want)
+				}
+				if !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), notWant) {
+					t.Errorf("%s connection error = %v, want it to name %s and not %s", name, err, want, notWant)
+				}
+			}
+		})
+	}
+}

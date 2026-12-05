@@ -1909,7 +1909,7 @@ func bootstrapUnresolvedServer(ep doltserver.Endpoint) error {
 // port (GetDoltServerPasswordForPort), as the store looks it up.
 func serverDialEndpoint(cfg *configfile.Config, port int) bootstrapServerProbeConfig {
 	return bootstrapServerProbeConfig{
-		socket:   cfg.GetDoltServerSocket(),
+		socket:   doltserver.ConfiguredSocket(cfg),
 		host:     cfg.GetDoltServerHost(),
 		port:     port,
 		user:     cfg.GetDoltServerUser(),

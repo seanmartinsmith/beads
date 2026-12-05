@@ -404,7 +404,7 @@ func TestTestServerConnection(t *testing.T) {
 		cfg.DoltServerHost = "192.0.2.1" // RFC 5737 TEST-NET, guaranteed unreachable
 		cfg.DoltServerPort = 3307
 
-		result := testServerConnection(cfg.DoltServerHost, cfg.DoltServerPort)
+		result := testServerConnection("", cfg.DoltServerHost, cfg.DoltServerPort)
 		if result {
 			t.Error("expected connection to fail for unreachable host")
 		}
@@ -417,7 +417,7 @@ func TestTestServerConnection(t *testing.T) {
 		cfg.DoltServerHost = "127.0.0.1"
 		cfg.DoltServerPort = closedLoopbackPort(t)
 
-		result := testServerConnection(cfg.DoltServerHost, cfg.DoltServerPort)
+		result := testServerConnection("", cfg.DoltServerHost, cfg.DoltServerPort)
 		if result {
 			t.Error("expected connection to fail for unused port")
 		}
@@ -428,7 +428,7 @@ func TestTestServerConnection(t *testing.T) {
 		cfg.DoltServerHost = "::1"
 		cfg.DoltServerPort = 59998 // Unlikely to be in use
 
-		result := testServerConnection(cfg.DoltServerHost, cfg.DoltServerPort)
+		result := testServerConnection("", cfg.DoltServerHost, cfg.DoltServerPort)
 		if result {
 			t.Error("expected connection to fail for unused port on IPv6")
 		}
@@ -439,7 +439,7 @@ func TestTestServerConnection(t *testing.T) {
 	t.Run("IPv6 loopback bare or bracketed reaches the server", func(t *testing.T) {
 		port, _ := testutil.IPv6LoopbackListener(t)
 		for _, host := range []string{"::1", "[::1]"} {
-			if !testServerConnection(host, port) {
+			if !testServerConnection("", host, port) {
 				t.Errorf("testServerConnection(%q, %d) = false, want the server at [::1]:%d", host, port, port)
 			}
 		}

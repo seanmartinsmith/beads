@@ -367,10 +367,12 @@ func applyResolvedConfig(ctx context.Context, beadsDir string, fileCfg *configfi
 	if cfg.ServerHost == "" {
 		cfg.ServerHost = fileCfg.GetDoltServerHost()
 	}
-	// Caller, then BEADS_DOLT_SERVER_SOCKET, then metadata.json, as on the CLI
-	// path. Still a preference: ResolveSocketTransport may fall back to TCP.
+	// Caller, then BEADS_DOLT_SERVER_SOCKET, then metadata.json, then the
+	// shared server's own listener.socket (doltserver.ConfiguredSocket), as on
+	// the CLI path. Still a preference: ResolveSocketTransport may fall back
+	// to TCP, unless strict-socket mode is on.
 	if cfg.ServerSocket == "" {
-		cfg.ServerSocket = fileCfg.GetDoltServerSocket()
+		cfg.ServerSocket = doltserver.ConfiguredSocket(fileCfg)
 	}
 	// The port and the password come from the endpoint New will dial
 	// (FillServerEndpoint): the store's port rule, the legacy BEADS_DOLT_PORT

@@ -1885,7 +1885,9 @@ func applyConfigDefaults(cfg *Config) {
 
 	// Server connection defaults (applied in server mode; embedded mode bypasses TCP)
 	if cfg.ServerSocket == "" {
-		cfg.ServerSocket = os.Getenv("BEADS_DOLT_SERVER_SOCKET")
+		// BEADS_DOLT_SERVER_SOCKET, else the shared server's own
+		// listener.socket in shared-server mode.
+		cfg.ServerSocket = doltserver.ConfiguredSocket(nil)
 	}
 	if cfg.ServerHost == "" {
 		// Host resolution: BEADS_DOLT_SERVER_HOST env > default 127.0.0.1.
@@ -2277,6 +2279,12 @@ func newServerMode(ctx context.Context, cfg *Config) (*DoltStore, error) {
 	// reachable over TCP. Normalizing here means the fail-fast dial below and
 	// the DSN built in openServerConnection agree on the transport.
 	cfg.ServerSocket = ResolveSocketTransport(cfg.ServerSocket, cfg.ServerHost, cfg.ServerPort, 500*time.Millisecond)
+	// Strict-socket mode (bd-rcq9): with no socket to dial, refuse before the
+	// fail-fast dial below reaches TCP, and before auto-start, whose server
+	// listens on TCP only.
+	if err := doltserver.CheckStrictSocket(cfg.ServerSocket); err != nil {
+		return nil, err
+	}
 
 	// Port 0 means "not yet resolved", and only auto-start resolves it. An
 	// open that will not start a server must not dial 127.0.0.1:0 and then
@@ -2729,6 +2737,12 @@ var (
 
 func initializeServerCircuitBreaker(cfg *Config) *circuitBreaker {
 	if cfg.DisableAutoStart || os.Getenv("BEADS_TEST_MODE") == "1" {
+		return nil
+	}
+	// Strict-socket mode (bd-rcq9): the breaker is keyed to host:port and its
+	// half-open probe dials TCP there, which this mode never does. A dead unix
+	// socket fails at once, so there is nothing for it to speed up.
+	if doltserver.SocketStrict() {
 		return nil
 	}
 	// Clean stale circuit breaker files before checking — prevents leftover
