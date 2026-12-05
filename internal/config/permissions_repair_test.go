@@ -110,3 +110,26 @@ func TestRepairBeadsDirPermissions_WarnsWhenRepairRefused(t *testing.T) {
 		t.Errorf("symlink target perm = %04o, want it left at 0755", perm)
 	}
 }
+
+// TestRepairBeadsDirPermissions_WarnsForNonBeadsDir keeps the old warning,
+// and the mode, for a beads dir not named .beads: an explicit --db or
+// BEADS_DB file with no .beads above it resolves to the file's parent, such
+// as the home directory, which the per-command repair must not chmod.
+func TestRepairBeadsDirPermissions_WarnsForNonBeadsDir(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "workdir")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	got := captureRepairStderr(t, dir)
+	want := fmt.Sprintf("Warning: %s has permissions 0755 (recommended: 0700). Run: chmod 700 %s\n", dir, dir)
+	if got != want {
+		t.Errorf("stderr = %q, want %q", got, want)
+	}
+	if perm := permOf(t, dir); perm != 0o755 {
+		t.Errorf("perm = %04o, want it left at 0755", perm)
+	}
+}

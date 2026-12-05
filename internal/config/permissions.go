@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"runtime"
 
 	"github.com/steveyegge/beads/internal/remedy"
@@ -46,8 +47,15 @@ func CheckBeadsDirPermissions(path string) {
 // (0755), so without the repair every command in every worktree and fresh
 // clone of such a repo warned (bd-6egf, GH#3981). When the repair is refused
 // (not the owner, a symlink, a read-only filesystem) it warns as
-// CheckBeadsDirPermissions does.
+// CheckBeadsDirPermissions does. Only a directory named .beads is repaired:
+// an explicit --db or BEADS_DB file with no .beads above it resolves to the
+// file's parent, which can be any directory (the home directory included),
+// so anything else keeps the warning.
 func RepairBeadsDirPermissions(path string) {
+	if filepath.Base(path) != ".beads" {
+		CheckBeadsDirPermissions(path)
+		return
+	}
 	info, err := os.Stat(path)
 	if err != nil {
 		return // directory doesn't exist yet
@@ -109,6 +117,15 @@ func fixBeadsDirPermissions(path string, openDir func(string) (beadsDirHandle, e
 	}
 	if err := dir.Chmod(BeadsDirPerm); err != nil {
 		return false, fmt.Errorf("failed to chmod %s to %04o: %w", path, BeadsDirPerm, err)
+	}
+	// A filesystem can accept chmod and keep the old mode (WSL's /mnt/c
+	// without the metadata mount option), so read the mode back.
+	afterInfo, err := dir.Stat()
+	if err != nil {
+		return false, fmt.Errorf("failed to inspect %s after chmod: %w", path, err)
+	}
+	if after := afterInfo.Mode().Perm(); after&0077 != 0 {
+		return false, fmt.Errorf("chmod %s to %04o did not take effect: mode is still %04o", path, BeadsDirPerm, after)
 	}
 	return true, nil
 }

@@ -365,3 +365,30 @@ func TestCheckBeadsDirPermissions_QuotesThePathInTheRemedy(t *testing.T) {
 		t.Errorf("warning = %q pastes a path that does not print as itself into chmod", got)
 	}
 }
+
+// TestFixBeadsDirPermissions_ChmodWithoutEffectIsNotFixed covers a
+// filesystem that accepts chmod and keeps the old mode (a WSL /mnt/c mount
+// without the metadata option): the repair reports an error, not a fix.
+func TestFixBeadsDirPermissions_ChmodWithoutEffectIsNotFixed(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".beads")
+	if err := os.Mkdir(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	fixed, err := fixBeadsDirPermissions(path, func(path string) (beadsDirHandle, error) {
+		file, openErr := os.Open(path)
+		if openErr != nil {
+			return nil, openErr
+		}
+		return &chmodErrorHandle{File: file, err: nil}, nil
+	})
+	if err == nil {
+		t.Fatal("expected an error when chmod leaves the mode unchanged")
+	}
+	if fixed {
+		t.Error("expected fixed=false when chmod leaves the mode unchanged")
+	}
+}
