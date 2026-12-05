@@ -1348,7 +1348,8 @@ func TestIgnoreNotRunning(t *testing.T) {
 
 func TestFlushWorkingSetUnreachable(t *testing.T) {
 	// FlushWorkingSet should return an error when the server is not reachable.
-	err := FlushWorkingSet("127.0.0.1", 19998)
+	t.Setenv("BEADS_CREDENTIALS_FILE", filepath.Join(t.TempDir(), "credentials"))
+	err := FlushWorkingSet(Endpoint{Host: "127.0.0.1", Port: 19998})
 	if err == nil {
 		t.Error("expected error when server is unreachable")
 	}

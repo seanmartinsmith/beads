@@ -210,6 +210,18 @@ Examples:
 			}
 		}()
 
+		// Doctor resolves its workspace from the path and never reads
+		// --global, so honoring the flag silently would report on (and
+		// --fix would repair) the workspace's own database while reading as
+		// a beads_global report (bd-jb46). Refuse it until doctor can check
+		// beads_global.
+		if globalFlag {
+			return HandleErrorWithHint(
+				"bd doctor does not support --global: it checks the workspace's own database, never beads_global",
+				"run bd doctor without --global for this workspace; inspect beads_global with read-only queries (bd --global sql \"SELECT ...\")",
+			)
+		}
+
 		var checkPath string
 		if len(args) > 0 {
 			checkPath = args[0]

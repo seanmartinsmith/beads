@@ -40,6 +40,29 @@ func CheckBeadsDirPermissions(path string) {
 	}
 }
 
+// RepairBeadsDirPermissions is the per-command startup check. When the .beads
+// directory has group or world-accessible bits it sets it to BeadsDirPerm and
+// says so once on stderr. A git checkout creates a tracked .beads/ by umask
+// (0755), so without the repair every command in every worktree and fresh
+// clone of such a repo warned (bd-6egf, GH#3981). When the repair is refused
+// (not the owner, a symlink, a read-only filesystem) it warns as
+// CheckBeadsDirPermissions does.
+func RepairBeadsDirPermissions(path string) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return // directory doesn't exist yet
+	}
+	before := info.Mode().Perm()
+	if before&0077 == 0 {
+		return
+	}
+	if fixed, err := FixBeadsDirPermissions(path); err != nil || !fixed {
+		CheckBeadsDirPermissions(path)
+		return
+	}
+	fmt.Fprintf(os.Stderr, "Fixed %s permissions: %04o -> %04o (owner-only)\n", remedy.PrintedValue(path), before, BeadsDirPerm)
+}
+
 // FixBeadsDirPermissions sets the .beads directory to BeadsDirPerm when it
 // has group or world-accessible bits. Returns true if permissions changed.
 func FixBeadsDirPermissions(path string) (bool, error) {
