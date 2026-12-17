@@ -345,7 +345,9 @@ func TestSharedServerSocket_IgnoresDefaultAndRelativeSockets(t *testing.T) {
 // secure_file_priv confinement (GH#8606).
 func TestBuildDoltServerYAMLConfigKeepsTheSocket(t *testing.T) {
 	isolateStrictSocketEnv(t)
-	sock := "/Users/someone/.beads/shared-server/dolt.sock"
+	// Absolute on every OS: serverConfigSocket keeps only an absolute socket,
+	// and "/Users/..." is not one on Windows.
+	sock := filepath.Join(t.TempDir(), "dolt.sock")
 	priv := "/Users/someone/.beads/shared-server/dolt-server-files"
 	body, err := buildDoltServerYAMLConfig("127.0.0.1", 3308, 0, false, "/tmp/.doltcfg", priv, sock)
 	if err != nil {
