@@ -341,11 +341,13 @@ func TestSharedServerSocket_IgnoresDefaultAndRelativeSockets(t *testing.T) {
 }
 
 // bd rewrites dolt-server-config.yaml whenever it launches a server; the
-// socket the file already names survives the rewrite.
+// socket the file already names survives the rewrite, beside the
+// secure_file_priv confinement (GH#8606).
 func TestBuildDoltServerYAMLConfigKeepsTheSocket(t *testing.T) {
 	isolateStrictSocketEnv(t)
 	sock := "/Users/someone/.beads/shared-server/dolt.sock"
-	body, err := buildDoltServerYAMLConfig("127.0.0.1", 3308, 0, false, "/tmp/.doltcfg", sock)
+	priv := "/Users/someone/.beads/shared-server/dolt-server-files"
+	body, err := buildDoltServerYAMLConfig("127.0.0.1", 3308, 0, false, "/tmp/.doltcfg", priv, sock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -356,7 +358,10 @@ func TestBuildDoltServerYAMLConfigKeepsTheSocket(t *testing.T) {
 	if got := serverConfigSocket(path); got != sock {
 		t.Errorf("rewritten config socket = %q, want %q\n%s", got, sock, body)
 	}
-	body, err = buildDoltServerYAMLConfig("127.0.0.1", 3308, 0, false, "/tmp/.doltcfg", "")
+	if !strings.Contains(string(body), "secure_file_priv: "+priv) {
+		t.Errorf("config with a socket lost secure_file_priv %q:\n%s", priv, body)
+	}
+	body, err = buildDoltServerYAMLConfig("127.0.0.1", 3308, 0, false, "/tmp/.doltcfg", priv, "")
 	if err != nil {
 		t.Fatal(err)
 	}
